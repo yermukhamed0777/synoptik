@@ -48,14 +48,14 @@ This is a working v0.1, not a mockup. It is also deliberately honest about its e
 |---|---|
 | TXT, Markdown, CSV, DOCX, XLSX parsing | **Real**, client-side, with page / sheet + rows / paragraph / line locators |
 | PDF parsing with layout and table reconstruction | **Real** (pdf.js bundled locally), with a stream-parser fallback |
-| Scanned PDFs and images | Optional local OCR via Tesseract.js (loaded from a CDN on demand) |
+| Scanned PDFs and images | Optional local OCR via Tesseract.js — the script and worker are **vendored locally**; the WASM core and language data still come from their upstream CDNs on first use |
 | Retrieval | **Real**: BM25 with RU/KK stemming, cross-script transliteration, unit normalisation, typo tolerance and document-intent routing. Lexical, not embeddings. |
 | Evidence validation and abstention | **Real**: IDF-weighted coverage; identifier traps (20 L vs 10 L), conflicting prices and comparison questions are handled explicitly |
 | Answers | **Extractive**: the sentence shown is copied from a retrieved line, never generated |
 | Conflicting documents | **Real** for prices: when a price list and a catalog disagree, the price list wins and both values are shown |
 | Comparison questions | **Refused** in live retrieval until comparison composition exists; one curated demo comparison still answers |
 | Demo corpus (7 documents, 28 passages, 27 questions) | Pre-written, fictional company, curated demo answers labelled *pre-verified* |
-| Optional local semantic search | multilingual-e5-small via Transformers.js, on-device, off by default |
+| Optional local semantic search | multilingual-e5-small via Transformers.js, on-device, off by default; proposes related documents but never certifies an answer |
 | Accounts, roles, audit log, server-side index | **Not implemented** |
 | Telemetry / analytics | None. Counts live in this browser only. |
 
@@ -65,11 +65,13 @@ This is a working v0.1, not a mockup. It is also deliberately honest about its e
 
 | Set | Answerable correct | Wrong | Refusals | p95 |
 |---|---|---|---|---|
-| Curated (81 questions, 3 languages) | 95.5% | 0 | 100% | 5.25 ms |
-| Paraphrase / traps (29 questions) | 95.2% | 1 | 100% | 6.07 ms |
-| **Combined** | **95.4%** | **1.2% of answers** | **100%** | — |
+| Curated (81 questions, 3 languages) | 95.5% | 0 | 100% | in scorecard |
+| Paraphrase / traps (29 questions) | 95.2% | 1 | 100% | in scorecard |
+| **Combined** | **83/87 = 95.4%** | **1.2% of answers** | **100%** | — |
 
-Full scorecard and failure list: [eval/scorecard.md](eval/scorecard.md). The remaining failures are three live comparison questions (refused by design) and one primer question that quotes the wrong compatibility line. Real-corpus scorecards from design partners are the number that matters next.
+Full scorecard, per-tag breakdown and failure list: [eval/scorecard.md](eval/scorecard.md). p95 is recorded there only: it is a single un-warmed **Node** measurement, not browser latency, and it varies with machine load. The remaining failures are three live comparison questions (refused by design) and one primer question that quotes the wrong compatibility line. Real-corpus scorecards from design partners are the number that matters next.
+
+**Separate gate — independent fixture.** `node scripts/independent.mjs` scores a different, previously unseen 13-question fixture (6 supported, 7 refusals) across 9 non-demo files: 9/9 parsing, 6/6 supported answers, 7/7 correct refusals, 6/6 citations. It is reported separately and never merged into the 83/87 authored-demo figure above.
 
 ## Run it
 
@@ -87,20 +89,24 @@ There is no dependency install step. The build copies native ES modules and two 
 ### Tests
 
 ```bash
-npm test                 # node --test tests/
+npm test                 # 71 tests across eleven files, node --test, no dependencies
 ```
 
-`npm test` runs all six test files with Node's built-in test runner — no worker spawning and no dependencies. To run a subset, invoke the files directly, e.g. `node tests/engine.test.mjs`.
+`npm test` runs all eleven test files with Node's built-in test runner. To run a subset, invoke the files directly, e.g. `node tests/engine.test.mjs`.
 
-The suite covers tokenisation and BM25 behaviour, the identifier guard, refusals, price conflicts, corpus integrity (every curated citation points at a real line), translation parity, parser fixtures (DOCX/XLSX/CSV/TXT), a demo-corpus retrieval floor, and a scan for credential-shaped strings.
+The suite covers tokenisation and BM25 behaviour, the identifier guard (including the passage-scope regression), refusals, price conflicts, corpus integrity, translation parity, parser fixtures (DOCX/XLSX/PDF/CSV/TXT), the remote-backend contract, WCAG AA token contrast, state-schema recovery, ARIA markup, manifest validation and a scan for credential-shaped strings.
 
 ### Evaluate
 
 ```bash
-npm run eval                 # writes eval/scorecard.md
+npm run eval                 # prints the scorecard; does not rewrite the tracked file
 npm run eval:verbose         # prints every failure
+node scripts/evaluate.mjs --all --md eval/scorecard.md   # explicit scorecard regen
+node scripts/independent.mjs                             # separate 13-question gate
 node scripts/evaluate.mjs --corpus ./eval/corpora/acme --set ./eval/sets/acme.json
 ```
+
+Both `npm test` and `npm run eval` print **83/87 (95.4%)**; they use the same shared floor from `eval/floors.mjs`. The committed scorecard was stale at 4b78d02 (it reported 83/87 while the code scored 79/87) because the identifier guard had been narrowed to the winning line; passage scope was restored, then tightened with a variant-conflict check so a 20 L question in a passage that also quotes a 10 L price abstains instead of citing $100. The scorecard was regenerated.
 
 See [eval/README.md](eval/README.md) for the set format and how to score a real corpus.
 
@@ -116,7 +122,7 @@ node scripts/cdp-pdf.mjs      # generate a PDF, upload it, verify extraction
 node scripts/cdp-ui.mjs       # onboarding, guided demo, dark theme, mobile
 ```
 
-Screenshots are written to `artifacts/` (ignored by git).
+The release gate is `node scripts/browser-release.mjs` (add `--ocr` to exercise the OCR path). It asserts real bullets, a refusal, PDF extraction, citations, all three locales, focus restore, mobile layout, a no-external-request network contract and zero CSP violations. It requires Node 22+ (global `WebSocket`) and a local Edge/Chrome binary; set `CHROME_BIN` if needed. Screenshots are written to `artifacts/` (ignored by git).
 
 ## Architecture
 
@@ -144,7 +150,7 @@ eval/                       question sets, scorecard format, ignored real corpor
 tests/                      engine, corpus, parser, i18n, retrieval-floor tests
 build.mjs                   static build (no bundler, no dependencies)
 scripts/                    preview server, evidence evaluator, CDP QA harnesses
-vendor/                     pdf.js (Apache-2.0)
+vendor/                     pdf.js, tesseract.js + worker (licences retained)
 ```
 
 ### The answer pipeline
@@ -158,7 +164,7 @@ vendor/                     pdf.js (Apache-2.0)
 
 Guards that matter in practice:
 
-- **Identifier guard** — a quantity or code in the question must appear in the chosen passage. Asking for a 20 L pack cannot silently return the 10 L price.
+- **Identifier guard** — exact stems only, checked over the cited passage. A product/variant named on a heading line can support the answer line below it, but a different variant of the same kind on the winning line forces a refusal: a 20 L question cannot quote a 10 L price from the same passage.
 - **Price conflict** — if a price list and a catalog quote different amounts for the same product, the price list is used and both values are shown with their sources.
 - **Comparison refusal** — a single extracted line cannot honestly answer "what is the difference between A and B", so live retrieval refuses instead of quoting one side.
 - **Price/date/address boosts** — money, dates and addresses count more when the question is about them, without allowing them to override coverage.
@@ -193,7 +199,7 @@ An answer without citations is rendered as a refusal.
 - Documents are parsed and indexed in the tab. There is no upload endpoint.
 - State is stored in `localStorage` under `synoptik.state.v1`. Settings → Reset clears it.
 - No API keys are required, shipped or stored. The optional backend field accepts a URL only.
-- Both HTML shells set a Content-Security-Policy: scripts execute only from `self` (plus jsDelivr for the optional local model and a blob worker), and `connect-src` permits `self` and operator-chosen HTTPS endpoints. Model weights are normally fetched from Hugging Face when the local model is enabled. The CSP is not "only jsDelivr" — see [SECURITY.md](SECURITY.md) for the exact posture.
+- Both HTML shells set a Content-Security-Policy: scripts execute from `self` plus jsDelivr for the optional Transformers.js model, workers from `self`/blob, and `connect-src` permits `self`, loopback for local development and operator-chosen HTTPS endpoints. The OCR script and worker are vendored; its WASM core and language data are fetched from their upstream CDNs on first use. Model weights come from Hugging Face when the local model is enabled. See [SECURITY.md](SECURITY.md) for the exact posture.
 - The demo corpus is fictional: Zhaiyk Coatings, `support@zhaiyk-coatings.example`, synthetic prices and policies. No real customer data is included.
 - `tests/brand.test.mjs` fails `npm test` if credential-shaped strings or unexpected emails enter `src/`; CI runs it on every push.
 
@@ -201,13 +207,13 @@ See [SECURITY.md](SECURITY.md) for the disclosure policy and known limits.
 
 ## Known limitations
 
-- Lexical retrieval misses pure synonyms. The optional local embedding model is the answer; it is not enabled by default.
+- Lexical retrieval misses pure synonyms. The optional local embedding model can suggest related documents for refused questions, but it does not override an abstention; it is off by default.
 - Comparison questions ("difference between A and B") are refused in live retrieval. One curated demo answer covers a comparison, but composition is an M1/M2 item.
-- Price-conflict detection is a conservative heuristic: it needs a shared query term, a tenge amount and a price/catalog document name. It does not verify that the *same product* appears on both sides, handle other currencies, or reconcile units, tiers and dated price lists yet.
-- The 95.4% scorecard is a regression suite written against the demo corpus, not evidence of real-world accuracy. Design-partner corpora are the next measurement.
+- Price-conflict detection is a conservative heuristic: it needs an explicit currency, a shared product key on both lines and a recognisable price-list/catalog filename. Unknown documents get no authority boost. It still does not reconcile units, tiers or dated price lists.
+- The 95.4% scorecard is a regression suite written against the demo corpus, not evidence of real-world accuracy. The independent 13-question fixture is a separate gate, not part of that number. Design-partner corpora are the next measurement.
 - The lightweight PDF stream parser handles simple text streams only. Use the bundled pdf.js path for normal PDFs; scans need OCR.
 - XLSX parsing covers sheets, merged cells, dates and header detection, not formulas or charts.
-- `localStorage` is roughly 5 MB. Large corpora belong on the server-side roadmap.
+- `localStorage` is roughly 5 MB. Persisted passage text is clipped, history is pruned and a visible warning is raised on quota failure; large corpora belong on the server-side roadmap.
 - The marketing page is client-rendered. Static generation is a planned milestone.
 - No authentication, access control or audit log yet. Do not put confidential documents into a shared browser profile.
 

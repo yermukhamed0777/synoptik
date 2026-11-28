@@ -74,6 +74,30 @@ try {
     await evaluate("document.querySelectorAll('.lang-switch button')["+i+"].click()")
     assert.equal(await evaluate('document.documentElement.lang'),['en','ru','kk'][i]);
   }
+  /* P0-7: same rendered token pair in both themes, with screenshots. */
+  const mutedContrast = () => evaluate(`(() => {
+    const root = getComputedStyle(document.documentElement);
+    const rgb = value => { let v = value.trim().slice(1); if (v.length === 3) v = v.split('').map(c => c + c).join(''); return [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16)); };
+    const lum = value => { const c = rgb(value).map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const a = lum(root.getPropertyValue('--muted')), b = lum(root.getPropertyValue('--paper'));
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  })()`);
+  assert.ok(await mutedContrast() >= 4.5, 'light muted text must pass AA');
+  await evaluate("document.documentElement.dataset.theme='dark'");
+  assert.ok(await mutedContrast() >= 4.5, 'dark muted text must pass AA');
+  await shot('live-answer-dark');
+  await evaluate("document.documentElement.dataset.theme='light'");
+  /* P0-8: re-entry guard and the 3-minute auto-end. */
+  await evaluate("document.querySelector('[data-act=tour]').click()");
+  await wait("!!document.querySelector('.coach')");
+  const started = () => evaluate("import('./assets/ui/view-state.js').then(m=>m.view.tourStarted)");
+  const startedAt = await started();
+  await delay(1200);
+  await evaluate("document.querySelector('[data-act=tour]').click()");
+  assert.equal(await started(), startedAt, 'a second tour click must not restart the timer');
+  assert.ok(await evaluate("!!document.querySelector('.coach')"), 'a second tour click must not close the tour');
+  await evaluate("import('./assets/ui/view-state.js').then(m=>{m.view.tourStarted=Date.now()-180000})");
+  await wait("!document.querySelector('.coach')");
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
   await evaluate("document.querySelector('.menu-btn').click()");await key('Escape');
@@ -94,5 +118,5 @@ try {
     assert.match(result.texts.join(' '),/density/i);
   }
   assert.deepEqual(exceptions,[]);assert.deepEqual(violations,[]);
-  console.log('Browser passed: live answer, refusal, PDF, citations, locales, focus, mobile, network contract.');
+  console.log('Browser passed: live answer, refusal, PDF, citations, locales, contrast, tour, focus, mobile, network contract.');
 } catch(error){console.error(error);throw error;} finally {socket?.close();browser.kill();server.closeAllConnections();server.close();try{fs.rmSync(profile,{recursive:true,force:true,maxRetries:3,retryDelay:200});}catch{}}

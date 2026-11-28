@@ -174,12 +174,14 @@ export function validEndpoint(value) {
   } catch { return false; }
 }
 
-export async function remoteAsk(question) {
+/* timeoutMs is injectable so the contract test can exercise a hanging
+   backend without waiting ten seconds; the browser keeps the 10 s default. */
+export async function remoteAsk(question, timeoutMs = 10000) {
   const start = performance.now();
   const refusal = () => ({kind:'abstain', reason:'remote', related:[], evidence:[], missing:[], coverage:0, scanned:0, ms:performance.now()-start, topic:'general'});
   if (!validEndpoint(state.settings.endpoint) || question.length > 8192) return refusal();
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(state.settings.endpoint, {
       method:'POST', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
