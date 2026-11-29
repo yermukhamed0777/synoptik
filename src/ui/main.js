@@ -632,6 +632,20 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     return;
   }
+  /* Tabs follow the ARIA authoring practice: arrow/Home/End move between tabs
+     and move focus with them, instead of leaving the tablist unreachable. */
+  const activeTab = event.target.closest?.('[role="tab"][data-act="spots-tab"]');
+  if (activeTab && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+    event.preventDefault();
+    const tabs = [...document.querySelectorAll('[role="tab"][data-act="spots-tab"]')];
+    const at = tabs.indexOf(activeTab);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : (at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    view.spotsTab = tabs[next].dataset.v;
+    render();
+    document.querySelector(`[role="tab"][data-v="${view.spotsTab}"]`)?.focus();
+    return;
+  }
   if (view.quick) {
     const items = quickItems();
     if (event.key === 'ArrowDown') {

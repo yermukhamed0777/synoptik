@@ -32,6 +32,7 @@ export function shell(content) {
         <button type="button" class="search-btn" data-act="quick">${icon('search', 'xs')}<span>${esc(t('common.search'))}</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></button>
         ${modeChip()}
       </header>
+      ${state.storageWarning ? `<div class="storage-warning" role="status">${esc(t('toast.storage'))}</div>` : ''}
       ${content}
     </div>
   </div>`;

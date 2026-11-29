@@ -6,7 +6,7 @@ Synoptik v0.1 is local-first. Documents are parsed and indexed inside the browse
 
 The only network requests the product can make are:
 
-1. **Optional local model** — if you enable Settings → Semantic search + OCR, the browser fetches `@huggingface/transformers`, `multilingual-e5-small`, `pdfjs-dist` and `tesseract.js` from jsDelivr, and model weights from Hugging Face. It is off by default and gated by a user action on first enable; once saved in settings, it re-enables automatically on reload.
+1. **Optional local model** — if you enable Settings → Semantic search + OCR, the browser fetches `@huggingface/transformers` from jsDelivr and `multilingual-e5-small` weights from Hugging Face. `pdf.js`, `tesseract.js` and its worker are **vendored** in `vendor/` and shipped from the same origin; the Tesseract WASM core and language data are still fetched from their upstream CDNs by the worker on first use. OCR is capped at 12 PDF pages and reports the cap in the parsed document's `info`. It is off by default and gated by a user action on first enable; once saved in settings, it re-enables automatically on reload.
 2. **Optional custom backend** — if you enter a URL in Settings, the page POSTs the question and language to that URL. Only the URL is stored. No key is accepted or transmitted by Synoptik.
 
 The static build contains no secrets and requires no environment variables.
@@ -20,10 +20,10 @@ The static build contains no secrets and requires no environment variables.
 
 ## Content security
 
-- Both HTML shells set a `Content-Security-Policy`: no inline scripts, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`. `style-src` currently allows inline styles, and `connect-src 'self' https:` permits operator-chosen HTTPS backends.
+- Both HTML shells set a `Content-Security-Policy`: no inline scripts, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`. Generated directives are `default-src 'self'`; `script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net`; `worker-src 'self' blob:`; `style-src 'self' 'unsafe-inline'` (inline styles are still used by a few views — P1-7); `img-src 'self' data: blob:`; `font-src 'self' data:`; `connect-src 'self' https: http://localhost:* http://127.0.0.1:*`. Narrowing `connect-src` to the configured backend at runtime remains future work.
 - All document-derived text is HTML-escaped before rendering. Highlighting is applied with `<mark>` around escaped text, never with unescaped HTML.
 - The page never evaluates document content.
-- The primary PDF path uses the vendored pdf.js build with evaluation disabled. The optional OCR path currently loads pdf.js from jsDelivr and does not set that flag; see the backlog for the fix.
+- Both PDF paths use the vendored pdf.js worker with `isEvalSupported: false`. The OCR script and worker are local; only the Tesseract WASM core and language data are remote. A failed OCR script load clears the cached promise instead of caching the rejection.
 
 ## Repository hygiene
 
@@ -37,7 +37,7 @@ The static build contains no secrets and requires no environment variables.
 |---|---|
 | Malicious document causing browser compromise | Parsing uses browser APIs and pdf.js; a browser-level 0-day is out of scope. Zip decompression is bounded by the 30 MB upload cap. |
 | XSS through document text | Escaped at render; CSP blocks inline script. |
-| Zip bomb | Upload size is capped, but decompressed size is not separately capped. Add a decompression budget before server-side ingestion. |
+| Zip bomb | Uploads are capped at 30 MB, with separate per-archive and cumulative decompression budgets (`decompression-limit` / `archive-limit`) and an entry-count limit. ZIP64 methods are rejected. |
 | Cross-site data theft | Data stays in the origin's localStorage. A compromise of the hosting origin would expose it. Self-host for sensitive corpora. |
 | Custom backend | The operator chooses the endpoint; Synoptik does not validate its trustworthiness. The endpoint receives questions only, not documents. |
 | Multi-user access control | Not implemented. Do not deploy the browser-local build as a shared team service. |
@@ -50,8 +50,11 @@ Please report security issues privately to the maintainer rather than in a publi
 ## Pre-release checklist
 
 ```bash
-npm test                      # runs every tests/*.test.mjs file
+npm test                              # all test files, including contract/contrast/state checks
+npm run eval                          # authored demo gate (83/87)
+node scripts/independent.mjs          # separate 13-question fixture gate
 node build.mjs
+node scripts/browser-release.mjs --ocr # Edge/Chrome release check; Node 22+
 # review dist/, confirm no unexpected origins in CSP
 # confirm no .env, keys, tokens, personal data in git status
 ```

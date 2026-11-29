@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node build.mjs && node scripts/serve.mjs",
-    "test": "node --test tests/brand.test.mjs tests/corpus.test.mjs tests/engine.test.mjs tests/i18n.test.mjs tests/parsers.test.mjs tests/retrieval-quality.test.mjs",
+    "test": "node --test tests/answer.test.mjs tests/brand.test.mjs tests/contrast.test.mjs tests/corpus.test.mjs tests/engine.test.mjs tests/eval-harness.test.mjs tests/i18n.test.mjs tests/parsers.test.mjs tests/retrieval-quality.test.mjs tests/state.test.mjs tests/ui.test.mjs",
     "eval": "node scripts/evaluate.mjs --all",
     "eval:verbose": "node scripts/evaluate.mjs --all --verbose"
   },
