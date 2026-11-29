@@ -18,7 +18,7 @@ const server=http.createServer(async (req,res)=>{
     return;
   }
   const file=path.resolve('dist','.'+new URL(req.url,'http://localhost').pathname);
-  if(!file.startsWith(path.resolve('dist')+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404).end();return;}
+  if(!file.startsWith(path.resolve('dist')+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(403).end();return;}
   res.setHeader('content-type',({'.js':'application/javascript','.mjs':'application/javascript','.html':'text/html','.css':'text/css'})[path.extname(file)]||'application/octet-stream');
   res.end(fs.readFileSync(file));
 });
