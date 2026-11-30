@@ -26,7 +26,6 @@ export function safePath(pathname, base = root) {
   let rel = decodeURIComponent(url.pathname);
   if (rel === '/') rel = '/index.html';
   if (rel === '/app') rel = '/app.html';
-  if (rel.startsWith('//') || rel.startsWith('../') || rel.includes('..')) return null;
   const file = path.resolve(base, '.' + rel);
   if (file !== base && !file.startsWith(base + path.sep)) return null;
   return file;

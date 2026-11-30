@@ -67,12 +67,13 @@ test('P1-4 the generated Markdown publishes tag breakdowns', async () => {
 });
 
 test('P1-4 the preview server rejects path traversal', async () => {
+  fs.writeFileSync(path.join(temp, 'index.html'), '<!doctype html><title>preview</title>');
   const server = createServer(temp)
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const port = server.address().port;
   const request = target => new Promise(resolve => {
-    http.get({ host: '127.0.0.1', port, path: target === '/index.html' ? target : '/static-index.html' }, response => {
+    http.get({ host: '127.0.0.1', port, path: target }, response => {
       response.resume();
       response.on('end', () => resolve(response.statusCode));
     });
