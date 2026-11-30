@@ -65,12 +65,12 @@ Horizon map: **P0 / P1 = short term** (see S1–S11 in [roadmap.md](roadmap.md))
 - **Do:** trap and restore focus, set `inert` on the app root while an overlay is open, wire `lastFocus`, add `aria-expanded`/`aria-controls` plus a scrim to the menu button, handle Escape for nav and tour, guard re-entry, stop overwriting user toggles, and end the coach when the countdown expires (share one countdown function with `overlays.js:236–240`).
 - **Done when:** keyboard-only run can open/close every overlay and return focus to the trigger; tour cannot be double-started and ends on its own.
 
-### [ ] P0-9 — Visible strings bypass the translation dictionaries
-- **Status (2026-11-28):** partially remediated in the P0 commit; the acceptance scan (rendered-UI text contains no English literal outside the dictionaries) does not exist, so this stays open. `tests/i18n.test.mjs` still passes (440 keys, 0 missing). Deferred, not verified.
-- **Where:** `src/ui/pages/library.js:32`, `src/ui/pages/spots.js:56` (`Actions`), `src/ui/landing.js:62, 71`, `src/ui/shell.js:31` (`Ctrl K`), `src/ui/main.js:43, 300` (duplicated language arrays).
-- **Problem:** dictionaries are at exact structural parity (440 keys, 0 missing, 0 placeholder mismatches) but the receipt card hard-codes `42,800 ₸ — TerraShield X5, 10 L` and `EVIDENCE / 01`, the shortcut hint is macOS-blind, and language codes/autonyms duplicate `i18n/index.js`.
-- **Do:** move every remaining visible string into EN/RU/KK, derive the receipt excerpt from corpus/translations, use platform-aware `⌘K` / `Ctrl K`, and import `LANGS`.
-- **Done when:** a scan of rendered UI text finds no English literal outside the dictionaries; `tests/i18n.test.mjs` still passes.
+### [x] P0-9 — Visible strings bypass the translation dictionaries (2026-11-30)
+- **Verified:** `scripts/browser-release.mjs` now asserts rendered app-owned text and accessible labels in RU and KK on the landing page, all five workspace routes (`/ask`, `/library`, `/spots`, `/coverage`, `/settings`), the quick-search, reset-confirm, tour and source dialogs, and representative empty/error states (empty ask/library/spots/coverage, quick-search ask group, interrupted upload, storage warning, comparison refusal). The scan asserts expected localized strings and rejects both a denylist of English app copy and raw dictionary keys; brand names, filenames, user input, uploads and source excerpts are excluded. `tests/i18n.test.mjs` still passes (450 keys, 0 missing/extra, placeholders aligned).
+- **Where:** `src/i18n/{en,ru,kk}.js` (new `lang.name.*`, `shortcut.*`, `stage.ocr`), `src/i18n/index.js`, `src/ui/{shell,format,main,overlays}.js`, `src/ui/pages/settings.js`, `scripts/browser-release.mjs`.
+- **Problem:** the receipt, `Actions` and duplicated language arrays were already moved/wired in the P0 commit; the remaining bypasses were the `Ctrl K`/`⌘K` and `Esc` hints, language endonyms duplicated in `LANGS`, and a missing `stage.ocr` key that rendered raw in the Library during OCR.
+- **Do:** moved every remaining visible string into EN/RU/KK, derived `LANGS` names from the dictionaries, added the missing OCR-stage translation, and added browser assertions that fail if the English literals or raw keys return.
+- **Done when:** a scan of rendered UI text finds no English literal outside the dictionaries; `tests/i18n.test.mjs` still passes. Both verified on 2026-11-30.
 
 ### [x] P0-10 — UI copy and counts contradict behaviour (2026-11-28)
 - **Verified:** `tests/ui.test.mjs` asserts the coverage doc count equals `docList()` (the Library's source) and that the staged 4×170 ms delay is gone; source copy for "Mark resolved" now says manual annotation.

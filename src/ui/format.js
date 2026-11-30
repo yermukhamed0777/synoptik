@@ -10,7 +10,7 @@ export const logo = (href = './index.html') =>
 
 export const langSwitch = (extra = '') => `
   <div class="lang-switch ${extra}" role="group" aria-label="${esc(t('lang.label'))}">
-    ${LANGS.map((lang, index) => `<button type="button" data-act="lang" data-i="${index}" aria-pressed="${index === state.lang}" lang="${lang.code}" title="${esc(lang.name)}">${lang.short}</button>`).join('')}
+    ${LANGS.map((lang, index) => `<button type="button" data-act="lang" data-i="${index}" aria-pressed="${index === state.lang}" lang="${lang.code}" title="${esc(t('lang.name.' + lang.code))}">${lang.short}</button>`).join('')}
   </div>`;
 
 export const fmtDate = timestamp => new Date(timestamp).toLocaleDateString(LANGS[state.lang].locale, { day: 'numeric', month: 'short', year: 'numeric' });

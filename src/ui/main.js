@@ -303,7 +303,7 @@ document.addEventListener('click', async event => {
       save();
       if (state.settings.ai && AI.ready()) AI.indexChunks(allChunks(), state.lang);
       render();
-      toast(t('toast.lang', LANGS[state.lang].name));
+      toast(t('toast.lang', t('lang.name.' + LANGS[state.lang].code)));
       break;
     case 'theme':
       state.theme = data.v;

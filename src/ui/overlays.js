@@ -195,7 +195,7 @@ export function quickModal() {
       <div class="quick-input">
         ${icon('search', 'sm')}
         <input id="quick-input" type="text" placeholder="${esc(t('qs.ph'))}" value="${esc(view.quick.q)}" autocomplete="off" aria-label="${esc(t('qs.btn'))}" role="combobox" aria-autocomplete="list" aria-expanded="${items.length ? 'true' : 'false'}" aria-controls="quick-results" ${items.length ? 'aria-activedescendant="quick-option-' + view.quick.sel + '"' : ''}>
-        <kbd>Esc</kbd>
+        <kbd>${esc(t('shortcut.escape'))}</kbd>
       </div>
       <div class="quick-results" id="quick-results" role="listbox" aria-label="${esc(t('qs.btn'))}">
         ${items.map((item, index) => {

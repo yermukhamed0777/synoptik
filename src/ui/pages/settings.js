@@ -30,7 +30,7 @@ export function settingsPage() {
     <section class="panel">
       <header class="panel-head"><h2>${esc(t('set.lang'))}</h2></header>
       <div class="panel-body">
-        ${row(t('set.lang'), t('set.lang.d'), `<div class="segmented" role="group" aria-label="${esc(t('set.lang'))}">${LANGS.map((lang, index) => `<button type="button" data-act="lang" data-i="${index}" aria-pressed="${state.lang === index}" lang="${lang.code}">${esc(lang.name)}</button>`).join('')}</div>`)}
+        ${row(t('set.lang'), t('set.lang.d'), `<div class="segmented" role="group" aria-label="${esc(t('set.lang'))}">${LANGS.map((lang, index) => `<button type="button" data-act="lang" data-i="${index}" aria-pressed="${state.lang === index}" lang="${lang.code}">${esc(t('lang.name.' + lang.code))}</button>`).join('')}</div>`)}
         ${row(t('set.theme'), '', `<div class="segmented" role="group" aria-label="${esc(t('set.theme'))}">${['light', 'dark', 'system'].map(theme => `<button type="button" data-act="theme" data-v="${theme}" aria-pressed="${state.theme === theme}">${esc(t('theme.' + theme))}</button>`).join('')}</div>`)}
       </div>
     </section>

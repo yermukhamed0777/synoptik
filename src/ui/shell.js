@@ -29,7 +29,7 @@ export function shell(content) {
         <button type="button" class="btn ghost icon menu-btn" data-act="menu" aria-controls="workspace-nav" aria-expanded="${view.navOpen}" aria-label="${esc(t('nav.menu'))}">${icon('menu', 'sm')}</button>
         <span class="topbar-title">${esc(t(routeTitle(view.route)))}</span>
         <span class="grow"></span>
-        <button type="button" class="search-btn" data-act="quick">${icon('search', 'xs')}<span>${esc(t('common.search'))}</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></button>
+        <button type="button" class="search-btn" data-act="quick">${icon('search', 'xs')}<span>${esc(t('common.search'))}</span><kbd>${esc(t(/Mac|iPhone|iPad/.test(navigator.platform) ? 'shortcut.search.mac' : 'shortcut.search.win'))}</kbd></button>
         ${modeChip()}
       </header>
       ${state.storageWarning ? `<div class="storage-warning" role="status">${esc(t('toast.storage'))}</div>` : ''}
