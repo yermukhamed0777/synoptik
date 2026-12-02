@@ -10,14 +10,21 @@ export const logo = (href = './index.html') =>
 
 export const langSwitch = (extra = '') => `
   <div class="lang-switch ${extra}" role="group" aria-label="${esc(t('lang.label'))}">
-    ${LANGS.map((lang, index) => `<button type="button" data-act="lang" data-i="${index}" aria-pressed="${index === state.lang}" lang="${lang.code}" title="${esc(lang.name)}">${lang.short}</button>`).join('')}
+    ${LANGS.map((lang, index) => `<button type="button" data-act="lang" data-i="${index}" aria-pressed="${index === state.lang}" lang="${lang.code}" title="${esc(t('lang.name.' + lang.code))}">${lang.short}</button>`).join('')}
   </div>`;
 
 export const fmtDate = timestamp => new Date(timestamp).toLocaleDateString(LANGS[state.lang].locale, { day: 'numeric', month: 'short', year: 'numeric' });
 export const fmtTime = timestamp => new Date(timestamp).toLocaleTimeString(LANGS[state.lang].locale, { hour: '2-digit', minute: '2-digit' });
 export const fmtNum = value => Number(value).toLocaleString(LANGS[state.lang].locale);
-export const fmtSize = bytes =>
-  bytes < 1024 ? bytes + ' B' : bytes < 1048576 ? (bytes / 1024).toFixed(0) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB';
+/* Keep one decimal in KB: rounding 1,025 B to "1 KB" hides a real difference
+   and makes the library's sizes disagree with the parser's character counts. */
+export const fmtSize = bytes => {
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value < 0) return '—';
+  if (value < 1024) return value + ' B';
+  if (value < 1048576) return (value / 1024).toFixed(1) + ' KB';
+  return (value / 1048576).toFixed(1) + ' MB';
+};
 
 export const ficon = type =>
   `<span class="file-tag ${esc(type)}" aria-hidden="true">${esc(String(type).toUpperCase().slice(0, 3))}</span>`;
@@ -28,10 +35,15 @@ export function statusBadge(doc) {
   return `<span class="badge bad">${esc(t('st.failed'))}</span>`;
 }
 
+/* Remote answers and persisted state are untrusted input: an unknown label
+   must never render as a raw `strength.<unknown>` translation key. */
+export const knownStrength = strength => ['strong', 'moderate', 'limited'].includes(strength) ? strength : 'limited';
+
 export function strengthMeter(strength) {
-  const level = strength === 'strong' ? 3 : strength === 'moderate' ? 2 : 1;
+  const label = knownStrength(strength);
+  const level = label === 'strong' ? 3 : label === 'moderate' ? 2 : 1;
   return `<span class="strength s${level}" title="${esc(t('ans.strength.hint'))}">
-    <i></i><i></i><i></i><span>${esc(t('strength.' + strength))}</span>
+    <i></i><i></i><i></i><span>${esc(t('strength.' + label))}</span>
   </span>`;
 }
 

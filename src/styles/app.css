@@ -426,3 +426,5 @@ body.workspace { background: var(--paper); }
 
 .nav-scrim { display:none }
 @media(max-width:900px){.rail:not(.open){visibility:hidden}.nav-scrim{display:block;position:fixed;inset:0;background:#0007;z-index:44}}
+
+.storage-warning { margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--warn); border-radius: var(--r); background: var(--warn-soft); color: var(--warn); font-size: 12.5px; }

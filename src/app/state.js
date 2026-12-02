@@ -9,13 +9,17 @@ import { CORPUS } from '../domain/corpus.js';
 import { DICTS, LANGS } from '../i18n/index.js';
 import { BRAND } from '../brand.js';
 import { AI } from '../ai/local.js';
+import { STORE_KEY, STORE_VERSION } from '../constants.js';
 
-export { LANGS };
+export { LANGS, STORE_KEY, STORE_VERSION };
 
-export const STORE_KEY = 'synoptik.state.v1';
 export const DAY = 864e5;
+/* The retry snapshot is compacted only when the full snapshot cannot be stored. */
+export const MAX_PERSISTED_LINE = 500;
 
+const WARN_KEY = 'synoptik.storageWarning';
 const DEFAULTS = () => ({
+  version: STORE_VERSION,
   lang: 0,
   theme: 'system',
   onboarded: false,
@@ -25,6 +29,7 @@ const DEFAULTS = () => ({
   removed: [],
   uploads: [],
   liveTop: {},
+  storageWarning: false,
   settings: {
     threshold: 0.6,
     maxSources: 3,
@@ -37,24 +42,82 @@ const DEFAULTS = () => ({
   },
 });
 
+const isObj = value => value && typeof value === 'object' && !Array.isArray(value);
+const arr = value => (Array.isArray(value) ? value : []);
+const str = value => (typeof value === 'string' ? value : '');
+const bool = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
+const bounded = (value, min, max, fallback) =>
+  Number.isFinite(value) && value >= min && value <= max ? value : fallback;
+const cloneLines = lines => arr(lines).map(line => (Array.isArray(line) ? line.slice() : line));
+const clipLines = chunk => ({
+  ...chunk,
+  lines: arr(chunk.lines).map(line =>
+    Array.isArray(line)
+      ? line.map(value => str(value).slice(0, MAX_PERSISTED_LINE))
+      : str(line).slice(0, MAX_PERSISTED_LINE)
+  ),
+});
+
+/** Versioned migration: v1 stores had no `version` and no schema. Known
+   fields survive; malformed or unknown fields fall back to defaults. */
+export function normaliseState(parsed) {
+  const base = DEFAULTS();
+  if (!isObj(parsed)) return base;
+  const settings = isObj(parsed.settings) ? parsed.settings : {};
+  let warned = bool(parsed.storageWarning, false);
+  try {
+    warned = warned || sessionStorage.getItem(WARN_KEY) === '1';
+  } catch { /* sessionStorage may be unavailable */ }
+  return {
+    ...base,
+    version: STORE_VERSION,
+    lang: [0, 1, 2].includes(parsed.lang) ? parsed.lang : base.lang,
+    theme: ['light', 'dark', 'system'].includes(parsed.theme) ? parsed.theme : base.theme,
+    onboarded: bool(parsed.onboarded, false),
+    history: arr(parsed.history).filter(isObj).slice(0, 200).map(entry => ({
+      ...entry,
+      q: str(entry.q),
+      ts: Number.isFinite(entry.ts) ? entry.ts : Date.now(),
+    })),
+    gaps: arr(parsed.gaps).filter(isObj).slice(0, 200).map(entry => ({ ...entry, q: entry.q == null ? null : str(entry.q) })),
+    feedback: Object.fromEntries(Object.entries(isObj(parsed.feedback) ? parsed.feedback : {}).slice(0, 200)),
+    removed: arr(parsed.removed).filter(value => typeof value === 'string'),
+    uploads: arr(parsed.uploads).filter(isObj).slice(0, 200).map(upload => ({
+      ...upload,
+      id: str(upload.id),
+      name: str(upload.name),
+      status: str(upload.status) || 'failed',
+      chunks: arr(upload.chunks).filter(isObj).map(chunk => ({
+        ...chunk,
+        lines: arr(chunk.lines).map(line => Array.isArray(line) ? line.map(str) : str(line)),
+      })),
+    })),
+    liveTop: isObj(parsed.liveTop) ? parsed.liveTop : {},
+    storageWarning: warned,
+    settings: {
+      ...base.settings,
+      threshold: bounded(settings.threshold, 0.3, 0.9, base.settings.threshold),
+      maxSources: bounded(settings.maxSources, 2, 5, base.settings.maxSources),
+      details: bool(settings.details, true),
+      endpoint: str(settings.endpoint),
+      useDemo: bool(settings.useDemo, true),
+      scripted: bool(settings.scripted, true),
+      ai: bool(settings.ai, false),
+      semThreshold: bounded(settings.semThreshold, 0.75, 0.95, base.settings.semThreshold),
+    },
+  };
+}
+
 function readStore() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return DEFAULTS();
-    const parsed = JSON.parse(raw);
-    const base = DEFAULTS();
-    return {
-      ...base,
-      ...parsed,
-      settings: { ...base.settings, ...(parsed.settings || {}) },
-    };
+    return raw ? normaliseState(JSON.parse(raw)) : DEFAULTS();
   } catch {
     return DEFAULTS();
   }
 }
 
 export const state = readStore();
-if (![0, 1, 2].includes(state.lang)) state.lang = 0;
 
 /** Small surface the UI registers at boot, so state never imports the DOM. */
 export const hooks = {
@@ -62,13 +125,37 @@ export const hooks = {
   toast() {},
 };
 
-export function save() {
+const persist = (snapshot = state) => {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORE_KEY, JSON.stringify(snapshot));
     return true;
   } catch {
     return false;
   }
+};
+
+function flagStorage() {
+  state.storageWarning = true;
+  try {
+    sessionStorage.setItem(WARN_KEY, '1');
+  } catch { /* keep the in-memory flag at least */ }
+  try {
+    hooks.toast(t('toast.storage'), 'error');
+  } catch { /* translation is not available before boot */ }
+}
+
+export function save() {
+  if (persist()) return true;
+  /* Retry with a smaller snapshot. Keep the full text and history available
+     until the tab is closed, and persist the warning alongside any partial save. */
+  const recovered = persist({
+    ...state,
+    storageWarning: true,
+    history: state.history.slice(0, 20),
+    uploads: state.uploads.map(upload => ({ ...upload, chunks: arr(upload.chunks).map(clipLines) })),
+  });
+  flagStorage();
+  return recovered;
 }
 
 /* ---------- translation ---------- */
@@ -136,11 +223,11 @@ export function allChunks() {
   const chunks = [];
   if (state.settings.useDemo) {
     CORPUS.CHUNKS.forEach(chunk => {
-      if (!state.removed.includes(chunk.doc)) chunks.push({ ...chunk });
+      if (!state.removed.includes(chunk.doc)) chunks.push({ ...chunk, lines: cloneLines(chunk.lines) });
     });
   }
   state.uploads.forEach(upload => {
-    if (upload.status === 'processed') (upload.chunks || []).forEach(chunk => chunks.push({ ...chunk }));
+    if (upload.status === 'processed') (upload.chunks || []).forEach(chunk => chunks.push({ ...chunk, lines: cloneLines(chunk.lines) }));
   });
 
   chunks.forEach(chunk => {
@@ -376,6 +463,9 @@ export function resetWorkspace() {
   fresh.onboarded = true;
   Object.keys(state).forEach(key => delete state[key]);
   Object.assign(state, fresh);
+  try {
+    sessionStorage.removeItem(WARN_KEY);
+  } catch { /* nothing to clear */ }
   save();
   rebuild();
 }

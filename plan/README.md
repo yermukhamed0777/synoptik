@@ -23,11 +23,12 @@ Do this **in the same commit as the work**, before declaring the task done:
 
 If a session produces no code (research, interviews, scoping), still append a progress entry — the decision or finding is the output.
 
-## Status snapshot (2026-11-25)
+## Status snapshot (2026-11-30)
 
-- **Repository:** https://github.com/yermukhamed0777/synoptik (public, source-available; commercial rights retained)
+- **Repository:** https://github.com/yermukhamed0777/synoptik (public, source-available; commercial rights retained). Working base: `main` at `4b78d02`.
 - **Stage:** v0.1 + M1 measurement layer, pre-pilot. M1 exit gate (real corpora) not met.
-- **Latest benchmark:** 95.4% answered-correct, 1.2% wrong, 100% refusals on the authored demo suite (110 questions). Node p95 ≈ 5–6 ms. Not a generalisation result.
-- **Tests:** 33 passing across six files; CI runs tests, benchmark and build on push/PR.
-- **Plan shape:** short / mid / long term in `roadmap.md`, with every milestone split into Intelligence (my work) and Human (your work). Next action: **S1 / P0-1**, the live-answer detail bug.
-- **Known release blockers:** answer-detail rendering bug, remote citation metadata dropped, semantic fallback bypasses abstention guards, price-conflict false positives, CSP/OCR inconsistency (P0-1…P0-5), plus WCAG AA contrast failures, missing focus management, untranslated UI literals and contradicted UI copy (P0-7…P0-10). See `backlog.md`.
+- **Authored demo gate:** 83/87 answered-correct (95.4%), 1 wrong, 23/23 refusals, overall 96.4%; Node-only p95 ≈ 5–7 ms. Regression suite, not a generalisation result. `npm test` and `npm run eval` agree on 83/87.
+- **Independent gate (separate):** 13 unseen questions over 9 non-demo files — 9/9 parsing, 6/6 supported answers, 7/7 refusals, 6/6 citations. Never merged into the demo number.
+- **Tests:** 71 passing across eleven files; CI runs tests, benchmark and build on push/PR. `node scripts/browser-release.mjs --ocr` passes with zero CSP violations. The identifier guard now also rejects a different variant of the same kind within the cited passage (20 L question ≠ 10 L price), while still allowing a heading identifier to support its answer line.
+- **Plan shape:** short / mid / long term in `roadmap.md`, split into Intelligence (my work) and Human (your work). Next action: **P1-5** residual strategy-doc cleanup; the P0 release blockers are all closed.
+- **Verified P0:** P0-1…P0-10 are checked with acceptance tests/browser assertions, including the RU/KK rendered-UI localization sweep in `scripts/browser-release.mjs`. **Still open:** deferred P1-7 (localized shell metadata / `style-src`), P1-8 (demo-mode framing), P1-9 (dead code), P1-5 residual docs. See `backlog.md`.

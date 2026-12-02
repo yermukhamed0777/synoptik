@@ -19,14 +19,22 @@ const types = {
   '.woff2': 'font/woff2',
 };
 
-http
-  .createServer((req, res) => {
-    const url = new URL(req.url, 'http://localhost');
-    let rel = decodeURIComponent(url.pathname);
-    if (rel === '/') rel = '/index.html';
-    if (rel === '/app') rel = '/app.html';
-    const file = path.join(root, rel);
-    if (!file.startsWith(root)) {
+/** Resolve a URL path inside root only. `startsWith(root)` accepted siblings
+   such as `dist-secret`; compare against the separator boundary instead. */
+export function safePath(pathname, base = root) {
+  const url = new URL(pathname, 'http://localhost');
+  let rel = decodeURIComponent(url.pathname);
+  if (rel === '/') rel = '/index.html';
+  if (rel === '/app') rel = '/app.html';
+  const file = path.resolve(base, '.' + rel);
+  if (file !== base && !file.startsWith(base + path.sep)) return null;
+  return file;
+}
+
+export function createServer(base = root) {
+  return http.createServer((req, res) => {
+    const file = safePath(req.url, base);
+    if (!file) {
       res.writeHead(403).end('forbidden');
       return;
     }
@@ -41,8 +49,13 @@ http
       });
       res.end(data);
     });
-  })
-  .listen(port, '127.0.0.1', () => {
-    console.log(`Synoptik preview: http://127.0.0.1:${port}/`);
-    console.log(`Workspace:        http://127.0.0.1:${port}/app.html`);
   });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  createServer()
+    .listen(port, '127.0.0.1', () => {
+      console.log(`Synoptik preview: http://127.0.0.1:${port}/`);
+      console.log(`Workspace:        http://127.0.0.1:${port}/app.html`);
+    });
+}

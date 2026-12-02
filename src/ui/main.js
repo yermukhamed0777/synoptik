@@ -303,7 +303,7 @@ document.addEventListener('click', async event => {
       save();
       if (state.settings.ai && AI.ready()) AI.indexChunks(allChunks(), state.lang);
       render();
-      toast(t('toast.lang', LANGS[state.lang].name));
+      toast(t('toast.lang', t('lang.name.' + LANGS[state.lang].code)));
       break;
     case 'theme':
       state.theme = data.v;
@@ -630,6 +630,20 @@ document.addEventListener('keydown', event => {
   }
   if (event.key === 'Escape' && closeOverlay()) {
     event.preventDefault();
+    return;
+  }
+  /* Tabs follow the ARIA authoring practice: arrow/Home/End move between tabs
+     and move focus with them, instead of leaving the tablist unreachable. */
+  const activeTab = event.target.closest?.('[role="tab"][data-act="spots-tab"]');
+  if (activeTab && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+    event.preventDefault();
+    const tabs = [...document.querySelectorAll('[role="tab"][data-act="spots-tab"]')];
+    const at = tabs.indexOf(activeTab);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : (at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    view.spotsTab = tabs[next].dataset.v;
+    render();
+    document.querySelector(`[role="tab"][data-v="${view.spotsTab}"]`)?.focus();
     return;
   }
   if (view.quick) {
