@@ -87,7 +87,19 @@ test('P1-1 allChunks never mutates the shared corpus', async () => {
   assert.equal(JSON.stringify(CHUNKS.map(chunk => chunk.lines)), before);
 });
 
-test('P1-1 quota failure prunes state and raises a persistent warning', async () => {
+test('P1-1 full spreadsheet rows survive a successful save and reload', async () => {
+  sessionStorage.clear();
+  const row = 'Column: ' + 'x'.repeat(580) + ' | Final cell: retained';
+  localStorage.setItem(KEY, JSON.stringify({ uploads: [{ id: 'sheet', chunks: [{ lines: [[row]] }] }] }));
+  const { save } = await fresh('long-row');
+  assert.equal(save(), true);
+  const { state } = await fresh('long-row-reload');
+  assert.equal(state.uploads[0].chunks[0].lines[0][0], row);
+  assert.equal(state.storageWarning, false);
+});
+
+test('P1-1 quota recovery saves a compact copy without clipping the live uploads', async () => {
+  sessionStorage.clear();
   localStorage.setItem(KEY, JSON.stringify({
     version: 2,
     history: Array.from({ length: 100 }, (_, index) => ({ q: `q${index}`, ts: index })),
@@ -99,13 +111,20 @@ test('P1-1 quota failure prunes state and raises a persistent warning', async ()
     }],
   }));
   const originalSetItem = localStorage.setItem.bind(localStorage);
-  localStorage.setItem = () => { throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }); };
+  localStorage.setItem = (key, value) => {
+    if (value.length > 3000) throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
+    originalSetItem(key, value);
+  };
   try {
     const { state, save } = await fresh('quota');
-    assert.equal(save(), false);
+    assert.equal(save(), true);
     assert.equal(state.storageWarning, true);
-    assert.ok(state.history.length <= 20);
-    assert.ok(state.uploads[0].chunks[0].lines[0][0].length <= 500);
+    assert.equal(state.history.length, 100);
+    assert.equal(state.uploads[0].chunks[0].lines[0][0].length, 4000);
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    assert.equal(saved.storageWarning, true);
+    assert.equal(saved.history.length, 20);
+    assert.equal(saved.uploads[0].chunks[0].lines[0][0].length, 500);
   } finally {
     localStorage.setItem = originalSetItem;
   }

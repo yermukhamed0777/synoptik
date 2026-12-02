@@ -14,8 +14,7 @@ import { STORE_KEY, STORE_VERSION } from '../constants.js';
 export { LANGS, STORE_KEY, STORE_VERSION };
 
 export const DAY = 864e5;
-/* Persisted passage text is capped before it reaches localStorage: a 30 MB
-   upload would otherwise silently blow the ~5 MB budget and lose all state. */
+/* The retry snapshot is compacted only when the full snapshot cannot be stored. */
 export const MAX_PERSISTED_LINE = 500;
 
 const WARN_KEY = 'synoptik.storageWarning';
@@ -88,7 +87,10 @@ export function normaliseState(parsed) {
       id: str(upload.id),
       name: str(upload.name),
       status: str(upload.status) || 'failed',
-      chunks: arr(upload.chunks).filter(isObj).map(clipLines),
+      chunks: arr(upload.chunks).filter(isObj).map(chunk => ({
+        ...chunk,
+        lines: arr(chunk.lines).map(line => Array.isArray(line) ? line.map(str) : str(line)),
+      })),
     })),
     liveTop: isObj(parsed.liveTop) ? parsed.liveTop : {},
     storageWarning: warned,
@@ -123,9 +125,9 @@ export const hooks = {
   toast() {},
 };
 
-const persist = () => {
+const persist = (snapshot = state) => {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORE_KEY, JSON.stringify(snapshot));
     return true;
   } catch {
     return false;
@@ -144,13 +146,14 @@ function flagStorage() {
 
 export function save() {
   if (persist()) return true;
-  /* Quota recovery: prune the cheap data first, clip passage text, retry once.
-     The warning stays up because some uploaded text was actually discarded. */
-  state.history = state.history.slice(0, 20);
-  state.uploads.forEach(upload => {
-    upload.chunks = arr(upload.chunks).map(clipLines);
+  /* Retry with a smaller snapshot. Keep the full text and history available
+     until the tab is closed, and persist the warning alongside any partial save. */
+  const recovered = persist({
+    ...state,
+    storageWarning: true,
+    history: state.history.slice(0, 20),
+    uploads: state.uploads.map(upload => ({ ...upload, chunks: arr(upload.chunks).map(clipLines) })),
   });
-  const recovered = persist();
   flagStorage();
   return recovered;
 }
