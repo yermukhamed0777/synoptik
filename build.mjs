@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { STORE_KEY } from './src/constants.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, 'dist');
@@ -29,7 +30,7 @@ const CSP = [
 ].join('; ');
 
 const shell = ({ title, description, css, entry, bodyClass, noindex }) => `<!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-store-key="${STORE_KEY}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

@@ -2,13 +2,14 @@ import en from './en.js';
 import ru from './ru.js';
 import kk from './kk.js';
 
-export const LANGS = [
-  { code: 'en', short: 'EN', name: 'English', locale: 'en-GB' },
-  { code: 'ru', short: 'RU', name: 'Русский', locale: 'ru-RU' },
-  { code: 'kk', short: 'KK', name: 'Қазақша', locale: 'kk-KZ' },
-];
-
 export const DICTS = [en, ru, kk];
+
+/* Endonyms come from the dictionaries, never from a second hard-coded list. */
+export const LANGS = [
+  { code: 'en', short: 'EN', name: en['lang.name.en'], locale: 'en-GB' },
+  { code: 'ru', short: 'RU', name: en['lang.name.ru'], locale: 'ru-RU' },
+  { code: 'kk', short: 'KK', name: en['lang.name.kk'], locale: 'kk-KZ' },
+];
 
 export function missingKeys() {
   const base = Object.keys(en);

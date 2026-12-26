@@ -90,11 +90,15 @@ async function loadCorpus(dir) {
       const buffer = fs.readFileSync(file);
       const parsed = await parseFile(new File([buffer], name), type);
       parsed.chunks.forEach((chunk, index) => {
-        chunks.push({ ...chunk, id: `${name}#${index + 1}`, doc: name, docName: name, topic: 'file' });
+        /* Relative path keeps IDs unique when two subdirectories contain the
+           same filename; the old basename-only form silently collided. */
+        const relative = path.relative(dir, file).split(path.sep).join('/');
+        chunks.push({ ...chunk, id: `${relative}#${index + 1}`, doc: relative, docName: name, topic: 'file' });
       });
       console.log(`  loaded ${name}: ${parsed.chunks.length} passages`);
     } catch (error) {
       console.error(`  failed ${name}: ${error.message || error}`);
+      throw new Error(`unreadable corpus file ${path.relative(root, file)} — fix or remove it before scoring`);
     }
   }
   return chunks;
@@ -158,11 +162,64 @@ function percentile(values, p) {
 
 /* ---------- run ---------- */
 
+function fail(message) {
+  console.error(`Set error: ${message}`);
+  process.exit(2);
+}
+
+function validateSet(set) {
+  const file = set.file;
+  if (!set || typeof set !== 'object' || Array.isArray(set)) fail(`${file}: expected a JSON object`);
+  if (!Array.isArray(set.questions) || !set.questions.length) fail(`${file}: questions must be a non-empty array`);
+  if (set.threshold != null && (!Number.isFinite(set.threshold) || set.threshold < 0 || set.threshold > 1)) {
+    fail(`${file}: threshold must be a number between 0 and 1`);
+  }
+  const ids = new Set();
+  set.questions.forEach((question, index) => {
+    const at = `${file} question ${index}`;
+    if (!question || typeof question !== 'object' || Array.isArray(question)) fail(`${at}: expected an object`);
+    if (typeof question.id !== 'string' || !question.id.trim()) fail(`${at}: missing string id`);
+    if (ids.has(question.id)) fail(`${at}: duplicate id "${question.id}"`);
+    ids.add(question.id);
+    if (typeof question.q !== 'string' || !question.q.trim()) fail(`${at} (${question.id}): missing question text`);
+    if (question.lang != null && ![0, 1, 2].includes(question.lang)) fail(`${at} (${question.id}): lang must be 0, 1 or 2`);
+    const expect = question.expect;
+    if (question.answerable === false) {
+      if (expect != null) fail(`${at} (${question.id}): an unanswerable question cannot have expect`);
+      return;
+    }
+    if (expect == null) return;
+    if (typeof expect !== 'object' || Array.isArray(expect)) fail(`${at} (${question.id}): expect must be an object`);
+    for (const key of ['chunks', 'contains']) {
+      if (expect[key] != null && (!Array.isArray(expect[key]) || !expect[key].every(value => typeof value === 'string'))) {
+        fail(`${at} (${question.id}): expect.${key} must be an array of strings`);
+      }
+    }
+  });
+}
+
 const loadedSets = setPaths.map(file => {
-  const set = JSON.parse(fs.readFileSync(path.resolve(root, file), 'utf8'));
-  set.file = path.relative(root, path.resolve(root, file));
+  const resolved = path.resolve(root, file);
+  let set;
+  try {
+    set = JSON.parse(fs.readFileSync(resolved, 'utf8'));
+  } catch (error) {
+    fail(`${file}: ${error.message}`);
+  }
+  set.file = path.relative(root, resolved);
   return set;
 });
+
+loadedSets.forEach(validateSet);
+
+if (args.corpus && args.all) {
+  fail('--all with --corpus would grade demo expectations against real chunk ids; pass explicit --set files');
+}
+for (const set of loadedSets) {
+  const expected = set.corpus || 'demo';
+  const actual = args.corpus ? path.basename(path.resolve(root, args.corpus)) : 'demo';
+  if (expected !== actual) fail(`${set.file}: set declares corpus "${expected}" but the active corpus is "${actual}"`);
+}
 
 let corpusCache = null;
 let corpusSource = 'demo';
@@ -325,6 +382,21 @@ if (args.md) {
       report =>
         `| ${report.name} | ${(report.metrics.answeredCorrectRate * 100).toFixed(1)}% | ${report.metrics.wrong} | ${report.metrics.missed} | ${(report.metrics.refusalAccuracy * 100).toFixed(1)}% | ${report.metrics.p95} ms |`
     ),
+    '',
+    '## By tag',
+    '',
+    '| Tag | Total | Correct (incl. refusals) |',
+    '| --- | --- | --- |',
+    ...Object.entries(
+      allResults.reduce((tags, item) => {
+        (item.tags.length ? item.tags : ['untagged']).forEach(tag => {
+          tags[tag] ||= { total: 0, correct: 0 };
+          tags[tag].total += 1;
+          if (item.outcome === 'correct' || item.outcome === 'correct-refusal') tags[tag].correct += 1;
+        });
+        return tags;
+      }, {})
+    ).map(([tag, value]) => `| ${tag} | ${value.total} | ${value.correct} |`),
     '',
     '## Failures',
     '',

@@ -165,6 +165,28 @@ export const lineAllText = (chunk, index) => {
   return Array.isArray(line) ? line.join(' ') : line;
 };
 
+/* Variant identifiers bind a number to a unit ("20 L", "5 kg") or form an
+   alphanumeric product code ("X5"). They say *which* item a line is about,
+   so a line quoting a different variant of the same kind must never answer a
+   question about another one — even when both lines share a passage. */
+const VARIANT_UNITS = new Set(
+  ['l', 'kg', 'g', 'mg', 'ml', 'm2', 'm3', 'mm', 'cm', 'm', 'w', 'v', 'a', 'mah', 'gb', 'tb', 'mb', 'kb', 'pcs']
+);
+
+export function variantIds(text) {
+  const tokens = tokenize(text, true);
+  const found = new Map();
+  tokens.forEach((token, index) => {
+    if (!/\d/.test(token.s)) return;
+    const next = tokens[index + 1];
+    const previous = tokens[index - 1];
+    if (next && VARIANT_UNITS.has(next.s)) found.set(token.s, `unit:${next.s}`);
+    else if (previous && VARIANT_UNITS.has(previous.s)) found.set(token.s, `unit:${previous.s}`);
+    else if (/^[a-z]+\d+$/.test(token.s)) found.set(token.s, `code:${token.s.replace(/\d+$/, '')}`);
+  });
+  return found;
+}
+
 /* ---------- index ---------- */
 
 export function buildIndex(chunks) {
@@ -271,7 +293,7 @@ export function parseAmount(text, terms = []) {
   return Number.isFinite(value) ? {value, currency:currencySymbols[(prefix || suffix).toLowerCase()]} : null;
 }
 
-function documentAuthority(chunk) {
+export function documentAuthority(chunk) {
   const name = String(chunk.docName || '').toLowerCase();
   if (/price|прайс|баға/.test(name)) return 3;
   if (/catalog|каталог/.test(name)) return 2;
@@ -488,9 +510,13 @@ export function search(index, query, options = {}) {
       const lineScores = chunk.lines
         .map((_, i) => {
           const line = lineAllText(chunk, i);
-          const cut = line.includes(' | ') ? line.indexOf(' — ') : -1;
-          const body = new Set(tokenize(cut > 0 ? line.slice(cut + 3) : line).map(token => token.s));
+          /* A pure label line ("TerraShield X5 20 L pack:") names the subject
+             of the lines below it; it is context, not the answer itself. */
+          const isLabel = line.length <= 120 && /:\s*$/.test(line.trim());
+          const cut = line.includes(' | ') ? line.indexOf(' — ') : isLabel ? line.length : -1;
+          const body = new Set(tokenize(cut > 0 && !isLabel ? line.slice(cut + 3) : isLabel ? '' : line).map(token => token.s));
           const context = cut > 0 ? new Set(tokenize(line.slice(0, cut)).map(token => token.s)) : new Set();
+          const contextWeight = isLabel ? 0.2 : 0.4;
           let score = 0;
           let matchedWeight = 0;
 
@@ -504,8 +530,8 @@ export function search(index, query, options = {}) {
               score += idfOf(bodyKey) * soft;
               matchedWeight += weight(term);
             } else if (contextKey) {
-              score += 0.4 * idfOf(contextKey) * soft;
-              matchedWeight += 0.4 * weight(term);
+              score += contextWeight * idfOf(contextKey) * soft;
+              matchedWeight += contextWeight * weight(term);
             } else if (chunkKey) {
               /* The passage is a multi-line answer: a term can live on a
                  sibling line. This counts for coverage, at a discount, but
@@ -596,13 +622,17 @@ export function search(index, query, options = {}) {
     };
   }
 
-  /* Identifier guard: a number or code in the question must occur in the
-     chosen line, or we are quoting a different item. Typos and aliases never
-     satisfy this guard. */
+  /* Identifier guard. Exact stems only: fuzzy aliases never satisfy it.
+     Two checks, in order:
+       1. Every number/code in the question must occur somewhere in the cited
+          passage. A heading can carry an identifier for the answer line below.
+       2. If the winning line quotes a *different variant of the same kind*
+          (20 L asked, 10 L shown), refuse instead of citing the wrong item.
+          A missing conflict check was the remaining regression here. */
   const identifiers = unique.filter(term => /\d/.test(term.raw));
   if (identifiers.length) {
     const best = hits[0];
-    const chunkSet = new Set(tokenize(lineAllText(best.chunk,best.best.i), true).map(token => token.s));
+    const chunkSet = new Set(tokenize(allText(best.chunk), true).map(token => token.s));
     const bad = identifiers.filter(term => !chunkSet.has(term.s));
     if (bad.length) {
       return {
@@ -612,6 +642,26 @@ export function search(index, query, options = {}) {
         related,
         coverage,
         missing: bad.map(term => term.raw),
+        ms: elapsed,
+        scanned: index.N,
+      };
+    }
+    const asked = variantIds(query);
+    const wanted = identifiers
+      .filter(term => asked.has(term.s))
+      .map(term => ({ id: term.s, kind: asked.get(term.s) }));
+    const shown = variantIds(lineAllText(best.chunk, best.best.i));
+    const wrongVariant = wanted.filter(({ id, kind }) =>
+      !shown.has(id) && [...shown].some(([other, otherKind]) => other !== id && otherKind === kind)
+    );
+    if (wrongVariant.length) {
+      return {
+        status: 'abstain',
+        reason: 'identifier-mismatch',
+        hits: [],
+        related,
+        coverage,
+        missing: wrongVariant.map(item => item.id),
         ms: elapsed,
         scanned: index.N,
       };

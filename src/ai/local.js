@@ -7,6 +7,7 @@
  * Best-effort by design. Any failure leaves the lexical (BM25) pipeline intact.
  */
 import { lineText } from '../domain/engine.js';
+import { OCR_MAX_PAGES } from '../constants.js';
 
 const CDN = {
   transformers: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1',
@@ -163,7 +164,7 @@ async function ocrWorker() {
   });
 }
 
-async function ocrPDF(buffer, onProgress, maxPages = 12) {
+async function ocrPDF(buffer, onProgress, maxPages = OCR_MAX_PAGES) {
   runtime.ocr = 'run';
   notify();
   try {

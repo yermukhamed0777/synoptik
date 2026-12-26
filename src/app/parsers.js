@@ -9,6 +9,7 @@
  * or line range. Nothing is invented.
  */
 import { AI } from '../ai/local.js';
+import { OCR_MAX_PAGES } from '../constants.js';
 
 export const MAX_BYTES = 30 * 1048576;
 
@@ -83,8 +84,11 @@ export function parseCSV(text) {
   let row = [];
   let current = '';
   let quoted = false;
-  const firstLine = text.split('\n')[0];
-  const delimiter = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' : ',';
+  /* Sniff over the first non-empty lines: a title or a comment above the real
+     table must not decide the delimiter for the whole file. */
+  const sample = text.split(/\r?\n/).filter(line => line.trim()).slice(0, 10);
+  const occurrences = character => sample.reduce((sum, line) => sum + line.split(character).length - 1, 0);
+  const delimiter = occurrences(';') > occurrences(',') ? ';' : ',';
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
     if (quoted) {
@@ -612,7 +616,11 @@ export async function ocrExtract(file, type, onPage) {
   const { texts, pageCount } = await AI.ocrPDF(await file.arrayBuffer(), onPage);
   const chunks = texts.flatMap((text, index) => textChunks([text], 'para').map(chunk => ({ ...chunk, loc: { page: index + 1 } })));
   if (!chunks.length) throw new Error('ocr-empty');
-  return { chunks, info: { ocr: true, pages: pageCount } };
+  /* Say explicitly when pages were skipped: a silent cap looks like a full
+     document to the user and corrupts the citation locators. */
+  const info = { ocr: true, pages: pageCount, pagesScanned: texts.length };
+  if (texts.length < pageCount) info.pageCap = OCR_MAX_PAGES;
+  return { chunks, info };
 }
 
 export async function parseFile(file, type) {

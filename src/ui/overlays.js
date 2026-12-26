@@ -14,11 +14,11 @@ function highlighted(chunk, lines) {
     .join(' … ');
 }
 
-function metaRows(doc, extra = []) {
+export function metaRows(doc, extra = []) {
   const rows = [
     [t('lib.type'), String(doc.type || '').toUpperCase()],
     [t('meta.size'), fmtSize(doc.size || 0)],
-    [t('meta.added'), fmtDate(doc.ts || Date.now())],
+    [t('meta.added'), doc.ts ? fmtDate(doc.ts) : '—'],
   ];
   if (doc.pages) rows.push([t('meta.pages'), doc.pages]);
   if (doc.sheets) rows.push([t('meta.sheets'), doc.sheets]);
@@ -186,7 +186,7 @@ function quickItems() {
   return items;
 }
 
-function quickModal() {
+export function quickModal() {
   const items = quickItems();
   view.quick.sel = Math.min(view.quick.sel, Math.max(0, items.length - 1));
   let lastGroup = '';
@@ -194,10 +194,10 @@ function quickModal() {
     <div class="modal quick" role="dialog" aria-modal="true" aria-label="${esc(t('qs.btn'))}">
       <div class="quick-input">
         ${icon('search', 'sm')}
-        <input id="quick-input" type="text" placeholder="${esc(t('qs.ph'))}" value="${esc(view.quick.q)}" autocomplete="off" aria-label="${esc(t('qs.btn'))}" role="combobox" aria-expanded="true" aria-controls="quick-results" ${items.length ? 'aria-activedescendant="quick-option-' + view.quick.sel + '"' : ''}>
-        <kbd>Esc</kbd>
+        <input id="quick-input" type="text" placeholder="${esc(t('qs.ph'))}" value="${esc(view.quick.q)}" autocomplete="off" aria-label="${esc(t('qs.btn'))}" role="combobox" aria-autocomplete="list" aria-expanded="${items.length ? 'true' : 'false'}" aria-controls="quick-results" ${items.length ? 'aria-activedescendant="quick-option-' + view.quick.sel + '"' : ''}>
+        <kbd>${esc(t('shortcut.escape'))}</kbd>
       </div>
-      <div class="quick-results" id="quick-results" role="listbox">
+      <div class="quick-results" id="quick-results" role="listbox" aria-label="${esc(t('qs.btn'))}">
         ${items.map((item, index) => {
           const header = item.group !== lastGroup ? `<div class="quick-group">${esc(item.group)}</div>` : '';
           lastGroup = item.group;

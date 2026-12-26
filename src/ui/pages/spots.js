@@ -41,11 +41,11 @@ export function spotsPage() {
       </div>
     </section>` : ''}
 
-    <div class="tabs" role="tablist">
-      ${['open', 'resolved', 'all'].map(tab => `<button type="button" role="tab" data-act="spots-tab" data-v="${tab}" aria-selected="${view.spotsTab === tab}">${esc(t('spots.tab.' + tab))}${tab === 'open' && open.length ? ` <span class="badge warn">${open.length}</span>` : ''}</button>`).join('')}
+    <div class="tabs" role="tablist" aria-label="${esc(t('spots.title'))}">
+      ${['open', 'resolved', 'all'].map(tab => `<button type="button" id="spots-tab-${tab}" role="tab" data-act="spots-tab" data-v="${tab}" aria-selected="${view.spotsTab === tab}" aria-controls="spots-panel" tabindex="${view.spotsTab === tab ? '0' : '-1'}">${esc(t('spots.tab.' + tab))}${tab === 'open' && open.length ? ` <span class="badge warn">${open.length}</span>` : ''}</button>`).join('')}
     </div>
 
-    ${gaps.length ? `<section class="panel flush">
+    ${gaps.length ? `<section class="panel flush" id="spots-panel" role="tabpanel" aria-labelledby="spots-tab-${view.spotsTab}">
       <div class="table-wrap"><table class="table">
         <thead><tr>
           <th>${esc(t('spots.q'))}</th>
@@ -76,6 +76,6 @@ export function spotsPage() {
       </table></div>
     </section>
     <p class="page-note">${icon('info', 'xs')}${esc(t('spots.hint'))}</p>`
-    : `<section class="panel">${emptyState('spots', t('spots.empty'), t('spots.empty.sub'), `<button type="button" class="btn" data-act="goto" data-route="/ask">${icon('ask', 'xs')}${esc(t('nav.ask'))}</button>`)}</section>`}
+    : `<section class="panel" id="spots-panel" role="tabpanel" aria-labelledby="spots-tab-${view.spotsTab}">${emptyState('spots', t('spots.empty'), t('spots.empty.sub'), `<button type="button" class="btn" data-act="goto" data-route="/ask">${icon('ask', 'xs')}${esc(t('nav.ask'))}</button>`)}</section>`}
   </div>`;
 }
